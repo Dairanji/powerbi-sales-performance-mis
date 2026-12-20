@@ -1,0 +1,238 @@
+// Measures for Sales_Performance_MIS.pbix (DataCo dataset)
+// Selecting one Report Month compares it with the previous month; nothing selected = all data.
+
+
+// ===== BASE =====
+
+Total Sales =
+SUM(Orders[Sales])
+
+Total Profit =
+SUM(Orders[Order Profit Per Order])
+
+Margin % =
+DIVIDE([Total Profit], [Total Sales])
+
+Order Count =
+DISTINCTCOUNT(Orders[Order Id])
+
+Avg Order Value =
+DIVIDE([Total Sales], [Order Count])
+
+Discount % =
+DIVIDE(SUM(Orders[Order Item Discount]), [Total Sales])
+
+On-Time % =
+VAR d = CALCULATE(COUNTROWS(Orders), Orders[DeliveryResult] <> "Cancelled")
+VAR n = CALCULATE(COUNTROWS(Orders), Orders[DeliveryResult] = "On Time")
+RETURN IF(ISBLANK(d), BLANK(), DIVIDE(n + 0, d))
+
+
+// ===== SELECTION AND WINDOW =====
+
+Is Single Month =
+HASONEVALUE('Report Month'[Month Start])
+
+Report Month Sel =
+SELECTEDVALUE('Report Month'[Month Start])
+
+Period Type Sel =
+SELECTEDVALUE('Period Type'[Type], "Month")
+
+Shift Months =
+SWITCH([Period Type Sel], "Month", 1, "Quarter", 3, "Year", 12)
+
+Current Start =
+VAR m = [Report Month Sel]
+RETURN IF([Is Single Month],
+    SWITCH([Period Type Sel],
+        "Month", m,
+        "Quarter", DATE(YEAR(m), 3 * QUOTIENT(MONTH(m) - 1, 3) + 1, 1),
+        "Year", DATE(YEAR(m), 1, 1)),
+    CALCULATE(MIN(DimDate[Date]), REMOVEFILTERS(DimDate)))
+
+Data As Of =
+IF([Is Single Month],
+    EOMONTH([Report Month Sel], 0),
+    CALCULATE(MAX(DimDate[Date]), REMOVEFILTERS(DimDate)))
+
+Prev Start =
+IF([Is Single Month], EDATE([Current Start], -[Shift Months]), DATE(1900,1,1))
+
+Prev End =
+IF([Is Single Month], EOMONTH([Data As Of], -[Shift Months]), DATE(1900,1,2))
+
+Latest Data Date =
+CALCULATE(MAX(Orders[order date (DateOrders)]), ALL(Orders))
+
+Change Label =
+IF(NOT [Is Single Month], "",
+    SWITCH([Period Type Sel],
+        "Month", "vs previous month",
+        "Quarter", "vs previous quarter",
+        "Year", "vs same period last year"))
+
+Period Label =
+IF([Is Single Month],
+    SWITCH([Period Type Sel],
+        "Month", FORMAT([Report Month Sel], "mmm yyyy"),
+        "Quarter", "Q" & (QUOTIENT(MONTH([Report Month Sel]) - 1, 3) + 1) & " " & YEAR([Report Month Sel]),
+        "Year", YEAR([Report Month Sel]) & IF(MONTH([Report Month Sel]) = 12, "", " YTD (Jan–" & FORMAT([Report Month Sel], "mmm") & ")")),
+    "All data: " & FORMAT([Current Start], "mmm yyyy") & " – " & FORMAT([Data As Of], "mmm yyyy"))
+
+Data Note =
+IF([Data As Of] >= DATE(2017, 10, 1),
+   "⚠ This period includes Oct 2017 onward, where the source data pattern changes (see README). Compare with caution.",
+   "")
+
+
+// ===== COMPARISON (Window / Prev / Change / Text) =====
+
+Sales (Window) =
+VAR s = [Current Start]
+VAR e = [Data As Of]
+RETURN
+CALCULATE(
+    [Total Sales],
+    REMOVEFILTERS(DimDate),
+    DimDate[Date] >= s,
+    DimDate[Date] <= e
+)
+
+Sales (Prev) =
+VAR s = [Prev Start]
+VAR e = [Prev End]
+RETURN
+CALCULATE(
+    [Total Sales], REMOVEFILTERS(DimDate),
+    DimDate[Date] >= s,
+    DimDate[Date] <= e
+)
+
+Sales Change % =
+DIVIDE([Sales (Window)] - [Sales (Prev)], [Sales (Prev)])
+
+Profit (Window) =
+VAR s = [Current Start]
+VAR e = [Data As Of]
+RETURN
+CALCULATE([Total Profit], REMOVEFILTERS(DimDate), DimDate[Date] >= s, DimDate[Date] <= e)
+
+Profit (Prev) =
+VAR s = [Prev Start]
+VAR e = [Prev End]
+RETURN
+CALCULATE([Total Profit], REMOVEFILTERS(DimDate), DimDate[Date] >= s, DimDate[Date] <= e)
+
+Orders (Window) =
+VAR s = [Current Start]
+VAR e = [Data As Of]
+RETURN 
+CALCULATE([Order Count], REMOVEFILTERS(DimDate), DimDate[Date] >= s, DimDate[Date] <= e)
+
+Orders (Prev) =
+VAR s = [Prev Start]
+VAR e = [Prev End]
+RETURN CALCULATE([Order Count], REMOVEFILTERS(DimDate), DimDate[Date] >= s, DimDate[Date] <= e)
+
+AOV (Window) =
+VAR s = [Current Start]
+VAR e = [Data As Of]
+RETURN CALCULATE([Avg Order Value], REMOVEFILTERS(DimDate), DimDate[Date] >= s, DimDate[Date] <= e)
+
+AOV (Prev) =
+VAR s = [Prev Start]
+VAR e = [Prev End]
+RETURN CALCULATE([Avg Order Value], REMOVEFILTERS(DimDate), DimDate[Date] >= s, DimDate[Date] <= e)
+
+Margin % (Window) =
+VAR s = [Current Start]
+VAR e = [Data As Of]
+RETURN CALCULATE([Margin %], REMOVEFILTERS(DimDate), DimDate[Date] >= s, DimDate[Date] <= e)
+
+Margin % (Prev) =
+VAR s = [Prev Start]
+VAR e = [Prev End]
+RETURN CALCULATE([Margin %], REMOVEFILTERS(DimDate), DimDate[Date] >= s, DimDate[Date] <= e)
+
+Discount % (Window) =
+VAR s = [Current Start]
+VAR e = [Data As Of]
+RETURN CALCULATE([Discount %], REMOVEFILTERS(DimDate), DimDate[Date] >= s, DimDate[Date] <= e)
+
+Discount % (Prev) =
+VAR s = [Prev Start]
+VAR e = [Prev End]
+RETURN CALCULATE([Discount %], REMOVEFILTERS(DimDate), DimDate[Date] >= s, DimDate[Date] <= e)
+
+On-Time % (Window) =
+VAR s = [Current Start]
+VAR e = [Data As Of]
+RETURN CALCULATE([On-Time %], REMOVEFILTERS(DimDate), DimDate[Date] >= s, DimDate[Date] <= e)
+
+On-Time % (Prev) =
+VAR s = [Prev Start]
+VAR e = [Prev End]
+RETURN CALCULATE([On-Time %], REMOVEFILTERS(DimDate), DimDate[Date] >= s, DimDate[Date] <= e)
+
+Profit Change % =
+DIVIDE([Profit (Window)] - [Profit (Prev)], ABS([Profit (Prev)]))
+
+Orders Change % =
+DIVIDE([Orders (Window)] - [Orders (Prev)], [Orders (Prev)])
+
+AOV Change % =
+DIVIDE([AOV (Window)] - [AOV (Prev)], [AOV (Prev)])
+
+Margin Change (pts) =
+[Margin % (Window)] - [Margin % (Prev)]
+
+Discount Change (pts) =
+[Discount % (Window)] - [Discount % (Prev)]
+
+On-Time Change (pts) =
+[On-Time % (Window)] - [On-Time % (Prev)]
+
+Sales Change Text =
+VAR c = [Sales Change %]
+RETURN IF(NOT [Is Single Month], "",
+    IF(ISBLANK(c), "–", IF(c >= 0, "▲ ", "▼ ") & FORMAT(ABS(c), "0.0%")))
+
+Orders (Window) Text =
+FORMAT([Orders (Window)], "#,##0")
+
+Orders (Prev) Text =
+FORMAT([Orders (Prev)], "#,##0")
+
+Orders Change Text =
+VAR c = [Orders Change %]
+RETURN IF(NOT [Is Single Month], "",
+    IF(ISBLANK(c), "–", IF(c >= 0, "▲ ", "▼ ") & FORMAT(ABS(c), "0.0%")))
+
+Profit Change Text =
+VAR c = [Profit Change %]
+RETURN IF(NOT [Is Single Month], "",
+    IF(ISBLANK(c), "–", IF(c >= 0, "▲ ", "▼ ") & FORMAT(ABS(c), "0.0%")))
+
+AOV Change Text =
+VAR c = [AOV Change %]
+RETURN IF(NOT [Is Single Month], "",
+    IF(ISBLANK(c), "–", IF(c >= 0, "▲ ", "▼ ") & FORMAT(ABS(c), "0.0%")))
+
+Margin Change Text =
+VAR c = [Margin Change (pts)]
+RETURN IF(NOT [Is Single Month], "",
+    IF(ISBLANK(c), "–", IF(c >= 0, "▲ ", "▼ ") & FORMAT(ABS(c) * 100, "0.0") & " pts"))
+
+Discount Change Text =
+VAR c = [Discount Change (pts)]
+RETURN IF(NOT [Is Single Month], "",
+    IF(ISBLANK(c), "–", IF(c >= 0, "▲ ", "▼ ") & FORMAT(ABS(c) * 100, "0.0") & " pts"))
+
+On-Time Change Text =
+VAR c = [On-Time Change (pts)]
+RETURN IF(NOT [Is Single Month], "",
+    IF(ISBLANK(c), "–", IF(c >= 0, "▲ ", "▼ ") & FORMAT(ABS(c) * 100, "0.0") & " pts"))
+
+Sales PY =
+CALCULATE([Total Sales], DATEADD(DimDate[Date], -1, YEAR))
