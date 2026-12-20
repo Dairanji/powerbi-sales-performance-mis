@@ -2,7 +2,7 @@
 
 One-page Power BI dashboard for a sales head: how sales, profit, orders and on-time delivery moved against the previous month, and where to look first.
 
-![Dashboard](images/dashboard.png)
+![Dashboard](images/dashboard.jpg)
 
 ## Problem
 Sales numbers sit in a flat order-line file. Managers need one page that answers: are we up or down vs last month, is margin holding, are orders arriving on time, and which category or shipping mode needs attention. It also has to be safe to read when the source data has problems.
